@@ -1,0 +1,321 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "settings": {
+      ".read": true,
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'",
+      "signupOpen": {
+        ".validate": "newData.isBoolean()"
+      },
+      "notice": {
+        ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 200"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "admins": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended') && $uid !== auth.uid",
+        ".validate": "newData.val() === true"
+      }
+    },
+    "users": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && (data.exists() || root.child('settings/signupOpen').val() !== false)",
+        ".validate": "newData.hasChildren(['name','email','createdAt'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+        },
+        "email": {
+          ".validate": "newData.val() === auth.token.email"
+        },
+        "createdAt": {
+          ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now"
+        },
+        "lastLogin": {
+          ".validate": "newData.val() === now || newData.val() === data.val()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "userStatus": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended') && $uid !== auth.uid",
+        ".validate": "newData.val() === 'active' || newData.val() === 'suspended'"
+      }
+    },
+    "userDevices": {
+      "$uid": {
+        ".read": "(auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && auth.uid === $uid) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')",
+        "$did": {
+          ".write": "(auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && auth.uid === $uid) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')",
+          ".validate": "newData.val() === true && newData.parent().parent().parent().child('devices').child($did).child('meta/owner').val() === $uid"
+        }
+      }
+    },
+    "devices": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'",
+      "$did": {
+        ".read": "(auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended') || (auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && data.child('meta/owner').val() === auth.uid)",
+        ".write": "(!newData.exists() && (((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'))) || (auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && !data.exists() && newData.child('meta/owner').val() === auth.uid)",
+        ".validate": "$did.matches(/^vp-[a-z0-9]{6,12}$/) && newData.hasChildren(['meta','control'])",
+        "meta": {
+          ".validate": "newData.hasChildren(['name','owner','deviceUid','createdAt'])",
+          "name": {
+            ".write": "(((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')) && newData.exists()",
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "place": {
+            ".write": "(((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')) && newData.exists()",
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 60"
+          },
+          "plant": {
+            ".write": "(((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')) && newData.exists()",
+            ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 40"
+          },
+          "deviceUid": {
+            ".write": "((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) && newData.exists()",
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+          },
+          "owner": {
+            ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === auth.uid"
+          },
+          "createdAt": {
+            ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "control": {
+          ".read": "auth != null && root.child('devices').child($did).child('meta/deviceUid').val() === auth.uid",
+          ".validate": "newData.hasChild('config')",
+          "config": {
+            ".write": "(((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')) && newData.exists()",
+            ".validate": "newData.hasChildren(['mode','dry','wet','sec','gap','light']) && newData.child('wet').val() > newData.child('dry').val()",
+            "mode": {
+              ".validate": "newData.val() === 'manual' || newData.val() === 'auto' || newData.val() === 'schedule' || newData.val() === 'off'"
+            },
+            "dry": {
+              ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 90"
+            },
+            "wet": {
+              ".validate": "newData.isNumber() && newData.val() >= 10 && newData.val() <= 95"
+            },
+            "sec": {
+              ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 300"
+            },
+            "gap": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1440"
+            },
+            "light": {
+              ".validate": "newData.isBoolean()"
+            },
+            "sched": {
+              "$slot": {
+                ".validate": "$slot.matches(/^s[0-5]$/) && newData.hasChildren(['on','t','days','sec'])",
+                "on": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "t": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1439"
+                },
+                "days": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 127"
+                },
+                "sec": {
+                  ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 300"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "command": {
+            ".write": "(((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')) && newData.exists()",
+            ".validate": "newData.hasChildren(['id','action','sec','at','by'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 6 && newData.val().length <= 40"
+            },
+            "action": {
+              ".validate": "newData.val() === 'water' || newData.val() === 'stop'"
+            },
+            "sec": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 300"
+            },
+            "at": {
+              ".validate": "newData.val() === now"
+            },
+            "by": {
+              ".validate": "newData.val() === auth.uid"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "ack": {
+          ".write": "auth != null && root.child('devices').child($did).child('meta/deviceUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['id','result','at'])",
+          "id": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "result": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "state": {
+          ".write": "auth != null && root.child('devices').child($did).child('meta/deviceUid').val() === auth.uid",
+          ".validate": "newData.hasChild('lastSeen')",
+          "soil": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "temp": {
+            ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 85"
+          },
+          "hum": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "tankOk": {
+            ".validate": "newData.isBoolean()"
+          },
+          "pump": {
+            ".validate": "newData.isBoolean()"
+          },
+          "light": {
+            ".validate": "newData.isBoolean()"
+          },
+          "left": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 300"
+          },
+          "rssi": {
+            ".validate": "newData.isNumber() && newData.val() >= -130 && newData.val() <= 0"
+          },
+          "mode": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12"
+          },
+          "fw": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+          },
+          "up": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295"
+          },
+          "lastWater": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99999999999999"
+          },
+          "lastSeen": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "history": {
+      "$did": {
+        ".read": "((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')",
+        ".write": "!newData.exists() && (((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'))",
+        "$slot": {
+          ".write": "(auth != null && root.child('devices').child($did).child('meta/deviceUid').val() === auth.uid) && newData.exists()",
+          ".validate": "$slot.matches(/^s[0-9]{4}$/) && newData.hasChild('t')",
+          "t": {
+            ".validate": "newData.isNumber() && newData.val() > 1600000000000 && newData.val() <= now + 120000"
+          },
+          "soil": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "temp": {
+            ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 85"
+          },
+          "hum": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "events": {
+      "$did": {
+        ".read": "((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')",
+        ".write": "!newData.exists() && (((auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && root.child('devices').child($did).child('meta/owner').val() === auth.uid)) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'))",
+        "$slot": {
+          ".write": "(auth != null && root.child('devices').child($did).child('meta/deviceUid').val() === auth.uid) && newData.exists()",
+          ".validate": "$slot.matches(/^e[0-9]{3}$/) && newData.hasChildren(['t','src','end','sec'])",
+          "t": {
+            ".validate": "newData.isNumber() && newData.val() > 1600000000000 && newData.val() <= now + 120000"
+          },
+          "src": {
+            ".validate": "newData.val() === 'manual' || newData.val() === 'auto' || newData.val() === 'schedule'"
+          },
+          "end": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+          },
+          "sec": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 301"
+          },
+          "before": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "after": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "logs": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended'",
+      ".write": "!newData.exists() && (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended')",
+      "$id": {
+        ".write": "(auth != null && root.child('users').child(auth.uid).exists() && root.child('userStatus').child(auth.uid).val() !== 'suspended' && !data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true && root.child('userStatus').child(auth.uid).val() !== 'suspended' && !newData.exists())",
+        ".validate": "newData.hasChildren(['t','uid','action'])",
+        "t": {
+          ".validate": "newData.val() === now"
+        },
+        "uid": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        "action": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+        },
+        "detail": {
+          ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 200"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

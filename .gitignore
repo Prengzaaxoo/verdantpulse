@@ -1,0 +1,9 @@
+# รหัส Wi-Fi และรหัสอุปกรณ์ ห้ามขึ้น GitHub
+secrets.h
+.claude/
+.firebase/
+.pio/
+node_modules/
+*-debug.log
+logic_test
+logic_test.exe
