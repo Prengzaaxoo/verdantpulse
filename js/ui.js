@@ -38,6 +38,15 @@ const PATHS = {
   warn: "M12 4l9 16H3ZM12 10v4M12 17v.5",
   ok: "M5 12.5l4.5 4.5L19 7.5",
   plus: "M12 5v14M5 12h14",
+  temp: "M12 4a2 2 0 0 0-2 2v8.2a4 4 0 1 0 4 0V6a2 2 0 0 0-2-2ZM12 10v7",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4",
+  wave: "M3 9c3-3 6 3 9 0s6-3 9 0M3 15c3-3 6 3 9 0s6-3 9 0",
+  tank: "M6 4v15a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V4M6 11c2-1.5 4 1.5 6 0s4-1.5 6 0",
+  eye: "M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
+  fan: "M12 12c0-4 1-8 4-8s3 5-4 8Zm0 0c4 0 8 1 8 4s-5 3-8-4Zm0 0c0 4-1 8-4 8s-3-5 4-8Zm0 0c-4 0-8-1-8-4s5-3 8 4Z",
+  plug: "M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0ZM12 16v5",
+  usb: "M12 3v14M12 3l-2.5 3.5M12 3l2.5 3.5M12 20a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6ZM12 14l-5-3V8.5M12 11.5l5-3V6",
+  up: "M12 19V6M6 12l6-6 6 6",
 };
 export function icon(name, size = 20) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -58,6 +67,7 @@ const ERR = {
   "demo/no-email": "โหมดสาธิตส่งอีเมลไม่ได้ ต้องเชื่อมต่อ Firebase ก่อน", "demo/sample-account": "บัญชีตัวอย่างไม่มีรหัสผ่านให้เปลี่ยน ลองสมัครบัญชีใหม่ในโหมดสาธิต",
 };
 export function errText(e) {
+  if (e?.thai) return e.thai;
   const c = e?.code || "", m = String(e?.message || e);
   return ERR[c] || (/permission[_ ]denied/i.test(c + m) ? ERR.PERMISSION_DENIED : `ทำรายการไม่สำเร็จ (${c || m})`);
 }

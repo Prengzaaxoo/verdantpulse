@@ -6,6 +6,7 @@ import { dashboard } from "./views/dashboard.js";
 import { plan } from "./views/plan.js";
 import { history } from "./views/history.js";
 import { devices } from "./views/devices.js";
+import { setup } from "./views/setup.js";
 import { account } from "./views/account.js";
 import { admin } from "./views/admin.js";
 
@@ -13,8 +14,8 @@ const app = document.getElementById("app");
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 const useEmu = local && new URLSearchParams(location.search).has("emulator");
 
-const NAV = [["", "สวนของฉัน", "leaf"], ["plan", "แผนรดน้ำ", "clock"], ["history", "ประวัติ", "chart"], ["devices", "อุปกรณ์", "chip"]];
-const VIEWS = { "": dashboard, plan, history, devices, account, admin };
+const NAV = [["", "สวนของฉัน", "leaf"], ["plan", "เงื่อนไข", "clock"], ["history", "ประวัติ", "chart"], ["devices", "อุปกรณ์", "chip"]];
+const VIEWS = { "": dashboard, plan, history, devices, setup, account, admin };
 const AUTH = ["login", "signup", "reset"];
 
 let view = null, key = null;
@@ -52,15 +53,15 @@ function render() {
   if (AUTH.includes(page)) { location.replace("#/"); return; }
   const make = VIEWS[page] || dashboard;
   const isAdm = page === "admin";
-  show(isAdm ? `admin/${sub}/${S.isAdmin}` : page, () => (isAdm ? admin(sub) : make()));
+  show(isAdm ? `admin/${sub}/${S.isAdmin}` : page === "setup" ? `setup/${sub || ""}` : page, () => (isAdm || page === "setup" ? make(sub) : make()));
   if (app.firstChild !== shell) { fill(app, shell); app._k = null; }
   if (outlet.firstChild !== view.el) fill(outlet, view.el);
-  keep(nav, [page, S.isAdmin], () => [...NAV, ...(S.isAdmin ? [["admin", "หลังบ้าน", "shield"]] : [])].map(([p, l, i]) => h("a", { href: `#/${p}`, "aria-current": p === page ? "page" : null }, icon(i, 22), h("span", {}, l))));
+  keep(nav, [page, S.isAdmin], () => [...NAV, ...(S.isAdmin ? [["admin", "หลังบ้าน", "shield"]] : [])].map(([p, l, i]) => h("a", { href: `#/${p}`, "aria-current": p === (page === "setup" ? "devices" : page) ? "page" : null }, icon(i, 22), h("span", {}, l))));
   keep(me, [S.profile.name, page], () => h("a", { href: "#/account", "aria-current": page === "account" ? "page" : null, "aria-label": `บัญชีของ ${S.profile.name}` }, icon("user", 22), h("span", {}, S.profile.name)));
   keep(bars, [S.settings.notice], () => [
     S.be.kind === "demo" && h("p", { class: "bar demo" }, "โหมดสาธิต: ข้อมูลจำลอง ยังไม่ต่อ ESP32 จริง"),
     S.settings.notice && h("p", { class: "bar" }, S.settings.notice)]);
-  document.title = `${[...NAV, ["admin", "หลังบ้าน"], ["account", "บัญชีของฉัน"]].find((n) => n[0] === page)?.[1] || "สวนของฉัน"} · VerdantPulse`;
+  document.title = `${[...NAV, ["admin", "หลังบ้าน"], ["account", "บัญชีของฉัน"], ["setup", "ติดตั้ง ESP32"]].find((n) => n[0] === page)?.[1] || "สวนของฉัน"} · VerdantPulse`;
   view.update();
 }
 

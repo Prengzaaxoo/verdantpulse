@@ -1,20 +1,19 @@
+import { channels, cloneSetup, entries } from "./model.js";
 // สถานะกลางของแอป และคำสั่งทั้งหมดที่เขียนลงฐานข้อมูล
 export const ONLINE_MS = 50000;      // ESP32 ส่งสถานะทุก 15 วินาที เงียบเกินนี้ถือว่าออฟไลน์
 export const ACK_WAIT_MS = 15000;
 export const MODES = {
-  auto: { name: "อัตโนมัติ", hint: "รดเองเมื่อดินแห้งถึงค่าที่ตั้ง" },
-  schedule: { name: "ตามเวลา", hint: "รดตามวันและเวลาที่กำหนด" },
-  manual: { name: "สั่งเอง", hint: "รดเฉพาะเมื่อคุณกดปุ่ม" },
-  off: { name: "หยุดรดน้ำ", hint: "ปั๊มไม่ทำงานทุกกรณี" },
+  auto: { name: "อัตโนมัติ", hint: "ทำงานเองตามเงื่อนไขที่คุณตั้งไว้" },
+  manual: { name: "สั่งเอง", hint: "ทำงานเฉพาะเมื่อคุณกดปุ่ม" },
+  off: { name: "หยุดทั้งหมด", hint: "ปิดทุกอุปกรณ์ และไม่รับคำสั่ง" },
 };
 export const RESULTS = {
-  started: "ESP32 เริ่มรดน้ำแล้ว", stopped: "ESP32 หยุดปั๊มแล้ว", busy: "ปั๊มกำลังทำงานอยู่แล้ว",
-  expired: "คำสั่งหมดอายุก่อนถึงอุปกรณ์ จึงไม่ได้รดน้ำ", blocked_tank: "น้ำในถังไม่พอ ESP32 จึงไม่เปิดปั๊ม",
-  blocked_off: "อุปกรณ์อยู่ในโหมดหยุดรดน้ำ",
+  started: "ESP32 เปิดให้แล้ว", stopped: "ESP32 ปิดให้แล้ว", busy: "กำลังทำงานอยู่แล้ว",
+  expired: "คำสั่งหมดอายุก่อนถึงอุปกรณ์ จึงไม่ได้ทำงาน", blocked_tank: "น้ำในถังไม่พอ ESP32 จึงไม่เปิดปั๊ม",
+  blocked_off: "อุปกรณ์อยู่ในโหมดหยุดทั้งหมด", no_output: "ESP32 ไม่มี OUTPUT ช่องนี้",
 };
-export const SRC = { manual: "สั่งเอง", auto: "อัตโนมัติ", schedule: "ตามเวลา" };
-export const END = { done: "ครบเวลา", wet: "ดินชื้นพอแล้ว", stopped: "กดหยุด", tank: "น้ำในถังหมด", mode: "เปลี่ยนโหมด" };
-const DEFAULT_CONFIG = { mode: "manual", dry: 35, wet: 60, sec: 20, gap: 60, light: false };
+export const SRC = { manual: "สั่งเอง", rule: "ตามเซนเซอร์", time: "ตามเวลา" };
+export const END = { done: "ครบเวลา", end: "ถึงค่าที่ตั้ง", stopped: "กดหยุด", tank: "น้ำในถังหมด", mode: "เปลี่ยนโหมดหรือเงื่อนไข", sensor: "อ่านเซนเซอร์ไม่ได้" };
 
 export const S = {
   be: null, ready: false, user: null, profile: null, status: null, isAdmin: false,
@@ -34,10 +33,31 @@ let userOffs = [];
 const devOffs = {};
 let pendingName = null, creatingProfile = false;
 
+/** ฐานข้อมูลไม่เก็บอ็อบเจกต์ว่าง เติมให้ครบเพื่อให้หน้าเว็บไม่ต้องเช็กซ้ำ */
+export const tidy = (d) => ({ ...d, setup: cloneSetup(d.setup) });
+
+/** ช่องหลักที่ใช้แสดงตัวใหญ่: ความชื้นดินก่อน ถ้าไม่มีใช้ช่องแรก */
+export const mainChannel = (d) => { const c = channels(d.setup); return c.find((x) => x.type === "soil") || c[0] || null; };
+/** true = มีน้ำ, false = น้ำหมด, null = ไม่มีลูกลอยหรือยังไม่มีค่า */
+export function tankState(d) {
+  const f = entries(d.setup.in).filter(([, x]) => x.type === "float").map(([k]) => d.state?.v?.[k]).filter((v) => v != null);
+  return f.length ? f.every((v) => v > 0.5) : null;
+}
+export const synced = (d) => d.state?.rev === d.control.rev;
+/** เรื่องที่เจ้าของควรรู้ เฉพาะตอนออนไลน์ */
+export function troubles(d) {
+  if (!isOnline(d)) return [];
+  const out = [];
+  if (tankState(d) === false) out.push("น้ำในถังหมด ESP32 ล็อกปั๊มไว้จนกว่าจะเติมน้ำ");
+  if (d.state.error) out.push(`ESP32 ไม่รับการตั้งค่าล่าสุด (${d.state.error}) และยังใช้ชุดเดิมอยู่`);
+  if (synced(d)) for (const c of channels(d.setup)) if (d.state.v?.[c.id] == null && !c.hum) out.push(`อ่านค่า ${c.name} ไม่ได้ ตรวจสายเซนเซอร์ เงื่อนไขที่ใช้ค่านี้จะไม่ทำงาน`);
+  return out;
+}
+
 function watchDevice(id) {
   if (devOffs[id]) return;
   devOffs[id] = S.be.watch(`devices/${id}`, (v) => {
-    if (v?.meta && v?.control) S.devices[id] = v; else delete S.devices[id];
+    if (v?.meta && v?.control) S.devices[id] = tidy(v); else delete S.devices[id];
     emit();
   }, () => { delete S.devices[id]; unwatchDevice(id); emit(); });
 }
@@ -112,16 +132,13 @@ export function select(id) {
   if (S.ids?.includes(id)) localStorage.setItem("vp-current", id);
   emit();
 }
-/** สถานะคำสั่งล่าสุด: null | {state:'waiting'|'ok'|'bad'|'timeout', text} */
-export function commandStatus(id) {
-  const p = S.pending[id];
+/** สถานะคำสั่งล่าสุดของ OUTPUT หนึ่งช่อง: null | {state:'waiting'|'ok'|'bad'|'timeout', text} */
+export function commandStatus(id, out) {
+  const p = S.pending[id + out];
   if (!p) return null;
-  const ack = S.devices[id]?.ack, age = now() - p.at;
-  if (ack?.id === p.id) {
-    if (age > 60000) return null;
-    return { result: ack.result, state: ["started", "stopped"].includes(ack.result) ? "ok" : "bad", text: RESULTS[ack.result] || ack.result };
-  }
+  const ack = S.devices[id]?.ack?.[out], age = now() - p.at;
   if (age > 60000) return null;
+  if (ack?.id === p.id) return { result: ack.result, state: ["started", "stopped"].includes(ack.result) ? "ok" : "bad", text: RESULTS[ack.result] || ack.result };
   return age > ACK_WAIT_MS ? { state: "timeout", text: "ESP32 ยังไม่ตอบกลับ คำสั่งนี้จะหมดอายุเองใน 30 วินาทีหลังส่ง" } : { state: "waiting", text: "ส่งคำสั่งแล้ว กำลังรอ ESP32 ยืนยัน" };
 }
 
@@ -135,22 +152,23 @@ export async function signUp(name, email, pw) {
 }
 export const rename = (name) => S.be.update({ [`users/${S.user.uid}/name`]: name });
 
-export async function sendCommand(id, action, sec = 0) {
-  const cmd = { id: "c" + Math.random().toString(36).slice(2, 12).padEnd(8, "0"), action, sec, at: S.be.TS, by: S.user.uid };
-  S.pending[id] = { id: cmd.id, at: now() };
+export async function sendCommand(id, out, on, sec = 0) {
+  const cmd = { id: "c" + rand(10, LOW), on, sec, at: S.be.TS, by: S.user.uid }, k = id + out;
+  S.pending[k] = { id: cmd.id, at: now() };
   emit();
+  const name = S.devices[id]?.setup.out[out]?.name || out;
   try {
-    await S.be.update({ [`devices/${id}/control/command`]: cmd, ...logEntry(action === "water" ? "สั่งรดน้ำ" : "สั่งหยุดปั๊ม", action === "water" ? `${nameOf(id)}: ${sec} วินาที` : nameOf(id)) });
-  } catch (e) { delete S.pending[id]; emit(); throw e; }
+    await S.be.update({ [`devices/${id}/control/cmd/${out}`]: cmd, ...logEntry(on ? "สั่งเปิด" : "สั่งปิด", `${nameOf(id)}: ${name}${on && sec ? ` ${sec} วินาที` : ""}`) });
+  } catch (e) { delete S.pending[k]; emit(); throw e; }
 }
 export function setMode(id, mode) {
-  return S.be.update({ [`devices/${id}/control/config/mode`]: mode, ...logEntry("เปลี่ยนโหมด", `${nameOf(id)}: ${MODES[mode].name}`) });
+  return S.be.update({ [`devices/${id}/control/mode`]: mode, ...logEntry("เปลี่ยนโหมด", `${nameOf(id)}: ${MODES[mode].name}`) });
 }
-export function setLight(id, on) {
-  return S.be.update({ [`devices/${id}/control/config/light`]: on, ...logEntry(on ? "เปิดไฟ" : "ปิดไฟ", nameOf(id)) });
-}
-export function saveConfig(id, cfg) {
-  return S.be.update({ [`devices/${id}/control/config`]: cfg, ...logEntry("แก้แผนรดน้ำ", nameOf(id)) });
+/** บันทึก INPUT / OUTPUT / เงื่อนไข พร้อมเลขชุดใหม่ให้ ESP32 รู้ว่าต้องโหลด คืนเลขชุด */
+export async function saveSetup(id, setup, what = "แก้เงื่อนไข") {
+  const rev = (S.devices[id]?.control.rev || 0) + 1;
+  await S.be.update({ [`devices/${id}/setup`]: setup, [`devices/${id}/control/rev`]: rev, ...logEntry(what, nameOf(id)) });
+  return rev;
 }
 
 const rand = (n, chars) => { const a = crypto.getRandomValues(new Uint32Array(n)); return [...a].map((x) => chars[x % chars.length]).join(""); };
@@ -159,14 +177,15 @@ async function newKey(id) {
   const email = `${id}-${rand(6, LOW)}@device.example.com`, password = rand(24, LOW + "ABCDEFGHJKMNPQRSTUVWXYZ");
   return { email, password, uid: await S.be.createDeviceAccount(email, password) };
 }
-export async function addDevice({ name, place, plant }) {
+/** สร้างอุปกรณ์พร้อมรหัสของตัวเอง รหัสใช้ครั้งเดียวเพื่อส่งเข้า ESP32 ทางสาย USB */
+export async function addDevice({ name, place, plant }, setup, mode = "auto") {
   const id = "vp-" + rand(8, LOW), key = await newKey(id), uid = S.user.uid;
   await S.be.update({
-    [`devices/${id}`]: { meta: { name, place, plant, owner: uid, deviceUid: key.uid, createdAt: S.be.TS }, control: { config: DEFAULT_CONFIG } },
+    [`devices/${id}`]: { meta: { name, place, plant, owner: uid, deviceUid: key.uid, createdAt: S.be.TS }, control: { mode, rev: 1 }, setup },
     [`userDevices/${uid}/${id}`]: true,
     ...logEntry("เพิ่มอุปกรณ์", `${name} (${id})`),
   });
-  return { id, ...key };
+  return { id, rev: 1, ...key };
 }
 export async function reissueKey(id) {
   const key = await newKey(id);

@@ -1,5 +1,6 @@
 import { h, keep, icon, run, field, confirmBox, fmt } from "../ui.js";
-import { S, MODES, isOnline, now, select, deleteDevice, setSuspended, setAdmin, saveSettings, clearLogs } from "../store.js";
+import { S, MODES, isOnline, now, select, deleteDevice, setSuspended, setAdmin, saveSettings, clearLogs, tidy, tankState, troubles } from "../store.js";
+import { main } from "./devices.js";
 
 const TABS = [["overview", "ภาพรวม"], ["users", "สมาชิก"], ["devices", "อุปกรณ์ทั้งหมด"], ["log", "บันทึกการใช้งาน"], ["settings", "ตั้งค่าระบบ"]];
 const LOG_MAX = 200;
@@ -20,7 +21,7 @@ export function admin(tab = "overview") {
   if (tab === "log" || tab === "overview") offs.push(w("logs", "logs", { last: tab === "log" ? LOG_MAX : 8 }));
 
   const who = (uid) => D.users?.[uid]?.name || uid;
-  const devs = () => Object.entries(D.devices || {}).filter(([, d]) => d?.meta && d?.control);
+  const devs = () => Object.entries(D.devices || {}).filter(([, d]) => d?.meta && d?.control).map(([id, d]) => [id, tidy(d)]);
   const table = (heads, rows, none) => rows.length ? h("div", { class: "scroll" }, h("table", { class: "stack" }, h("thead", {}, h("tr", {}, heads.map((x) => h("th", {}, x)))), h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c, i) => h("td", { "data-l": heads[i] }, c))))))) : h("p", { class: "muted" }, none);
   const logTable = (n) => table(["เวลา", "ผู้ใช้", "การกระทำ", "รายละเอียด"], Object.entries(D.logs || {}).sort((a, b) => b[1].t - a[1].t).slice(0, n).map(([, l]) => [fmt.full(l.t), who(l.uid), l.action, l.detail || "–"]), "ยังไม่มีบันทึก");
   const open = (id) => { select(id); location.hash = "#/"; };
@@ -31,8 +32,7 @@ export function admin(tab = "overview") {
       const issues = all.flatMap(([id, d]) => {
         const a = [];
         if (d.state && !isOnline(d)) a.push([id, d, `ออฟไลน์ ${fmt.ago(now() - d.state.lastSeen)}`]);
-        if (isOnline(d) && d.state.tankOk === false) a.push([id, d, "น้ำในถังใกล้หมด"]);
-        if (isOnline(d) && d.state.soil == null) a.push([id, d, "อ่านเซนเซอร์ดินไม่ได้"]);
+        for (const m of troubles(d)) a.push([id, d, m]);
         return a;
       });
       keep(box, [u.length, all.length, on.length, issues.map((i) => [i[0], i[2]]), D.logs, D.status], () => [
@@ -47,17 +47,17 @@ export function admin(tab = "overview") {
         const sus = D.status[uid] === "suspended", adm = !!D.admins[uid], me = uid === S.user.uid;
         return [h("b", {}, u.name), u.email, String(count[uid] || 0), fmt.date(u.createdAt), h("span", { class: "tag" + (sus ? " bad" : adm ? " on" : "") }, sus ? "ถูกระงับ" : adm ? "แอดมิน" : "สมาชิก"),
           me ? h("span", { class: "muted" }, "บัญชีของคุณ") : h("div", { class: "row" },
-            h("button", { class: "ghost small" + (sus ? "" : " dangert"), onclick: async (e) => { const b = e.currentTarget; if (sus || await confirmBox("ระงับสมาชิก", `${u.name} จะดูและควบคุมอุปกรณ์ไม่ได้ ส่วน ESP32 ยังทำงานตามแผนเดิม`, "ระงับ")) run(b, () => setSuspended(uid, u.email, !sus), sus ? "คืนสิทธิ์แล้ว" : "ระงับแล้ว"); } }, sus ? "คืนสิทธิ์" : "ระงับ"),
+            h("button", { class: "ghost small" + (sus ? "" : " dangert"), onclick: async (e) => { const b = e.currentTarget; if (sus || await confirmBox("ระงับสมาชิก", `${u.name} จะดูและควบคุมอุปกรณ์ไม่ได้ ส่วน ESP32 ยังทำงานตามเงื่อนไขเดิม`, "ระงับ")) run(b, () => setSuspended(uid, u.email, !sus), sus ? "คืนสิทธิ์แล้ว" : "ระงับแล้ว"); } }, sus ? "คืนสิทธิ์" : "ระงับ"),
             h("button", { class: "ghost small", onclick: async (e) => { const b = e.currentTarget; if (await confirmBox(adm ? "ถอนสิทธิ์แอดมิน" : "แต่งตั้งแอดมิน", adm ? `${u.name} จะเข้าหลังบ้านไม่ได้อีก` : `${u.name} จะเห็นข้อมูลสมาชิกและควบคุมอุปกรณ์ได้ทุกตัว`, adm ? "ถอนสิทธิ์" : "แต่งตั้ง", adm)) run(b, () => setAdmin(uid, u.email, !adm), "บันทึกแล้ว"); } }, adm ? "ถอนแอดมิน" : "ตั้งเป็นแอดมิน"))];
       }), "ไม่พบสมาชิกที่ค้นหา"));
     },
     devices() {
       const rows = devs().filter(([id, d]) => !q || `${id} ${d.meta.name} ${d.meta.place || ""} ${who(d.meta.owner)}`.toLowerCase().includes(q));
       const t = now();
-      keep(box, rows.map(([id, d]) => [id, d.meta, who(d.meta.owner), d.control.config.mode, isOnline(d), d.state && Math.round(d.state.soil), d.state?.tankOk, isOnline(d) ? 0 : Math.floor((t - (d.state?.lastSeen || 0)) / 6e4)]), () => table(["อุปกรณ์", "เจ้าของ", "สถานะ", "ดิน", "น้ำในถัง", "โหมด", "จัดการ"], rows.map(([id, d]) => [
+      keep(box, rows.map(([id, d]) => [id, d.meta, who(d.meta.owner), d.control.mode, isOnline(d), main(d), tankState(d), isOnline(d) ? 0 : Math.floor((t - (d.state?.lastSeen || 0)) / 6e4)]), () => table(["อุปกรณ์", "เจ้าของ", "สถานะ", "ค่าหลัก", "น้ำในถัง", "โหมด", "จัดการ"], rows.map(([id, d]) => [
         h("div", {}, h("b", {}, d.meta.name), h("br"), h("small", { class: "muted" }, id)), who(d.meta.owner),
         h("span", { class: "online " + (isOnline(d) ? "yes" : "no") }, isOnline(d) ? "ออนไลน์" : d.state ? `ออฟไลน์ ${fmt.ago(t - d.state.lastSeen)}` : "ยังไม่เคยเชื่อมต่อ"),
-        d.state?.soil == null ? "–" : Math.round(d.state.soil) + "%", d.state?.tankOk == null ? "–" : d.state.tankOk ? "มีน้ำ" : "ใกล้หมด", MODES[d.control.config.mode].name,
+        h("span", {}, main(d).value, h("br"), h("small", { class: "muted" }, main(d).name)), tankState(d) == null ? "–" : tankState(d) ? "มีน้ำ" : "หมด", MODES[d.control.mode].name,
         h("div", { class: "row" }, h("button", { class: "ghost small", onclick: () => open(id) }, "ควบคุม"), h("button", { class: "ghost small dangert", onclick: async (e) => { const b = e.currentTarget; if (await confirmBox("ลบอุปกรณ์", `ลบ ${d.meta.name} ของ ${who(d.meta.owner)} พร้อมประวัติทั้งหมด กู้คืนไม่ได้`, "ลบถาวร")) run(b, () => deleteDevice(id, d.meta), "ลบอุปกรณ์แล้ว"); } }, "ลบ"))]), "ไม่พบอุปกรณ์"));
     },
     log() {

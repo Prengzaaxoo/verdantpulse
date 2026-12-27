@@ -1,6 +1,8 @@
 // โหมดสาธิต: ฐานข้อมูลจำลองใน localStorage และ ESP32 จำลอง
 // ใช้โครงสร้างข้อมูลเดียวกับ Firebase ทุกอย่าง เพื่อให้หน้าเว็บไม่ต้องรู้ว่าอยู่โหมดไหน
-const KEY = "verdantpulse-demo-1";
+import { createEngine } from "./engine.js";
+import { entries, IN_TYPES } from "./model.js";
+const KEY = "verdantpulse-demo-2";
 const SESSION = "verdantpulse-demo-user";
 const TS = { ".sv": "timestamp" };
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -28,31 +30,37 @@ function seedHistory(now, seed, from = now) {
     if (soil < 35) {
       const before = r1(soil);
       soil = 61 + ((n * 7) % 5);
-      ev["e" + String(n % 200).padStart(3, "0")] = { t: t - 3 * MIN, src: "auto", end: "wet", sec: 24 + ((n * 5) % 9), before, after: r1(soil) };
+      ev["e" + String(n % 200).padStart(3, "0")] = { t: t - 3 * MIN, out: "o0", src: "rule", rule: "r0", end: "end", sec: 24 + ((n * 5) % 9), before, after: r1(soil) };
       n++;
     }
-    hist[slotKey(t)] = { t, soil: r1(soil), ...c };
+    hist[slotKey(t)] = { t, v: { i0: r1(soil), i1: c.temp, i1h: c.hum } };
   }
   return { hist, ev, soil };
 }
 
 const lastRun = (x) => Math.max(...Object.values(x.ev).map((e) => e.t));
-const baseConfig = (mode) => ({
-  mode, dry: 35, wet: 60, sec: 30, gap: 30, light: false,
-  sched: {
-    s0: { on: true, t: 390, days: 127, sec: 30 },
-    s1: { on: true, t: 1050, days: 62, sec: 20 },
+const baseSetup = (extra = {}) => ({
+  in: {
+    i0: { type: "soil", pin: 34, name: "ความชื้นดิน", a: 3000, b: 1300 }, i1: { type: "dht22", pin: 4, name: "อากาศ" },
+    i2: { type: "float", pin: 33, name: "ลูกลอยในถังน้ำ", low: true },
+  },
+  out: { o0: { type: "pump", pin: 26, name: "ปั๊มน้ำ", low: true }, o1: { type: "light", pin: 27, name: "ไฟปลูกต้นไม้", low: true }, ...extra.out },
+  rules: {
+    r0: { on: true, out: "o0", sec: 30, gap: 30, c0: { in: "i0", op: "lt", v: 35 }, end: 60 },
+    r1: { on: true, out: "o1", sec: 36000, gap: 60, t: 360, days: 127 }, ...extra.rules,
   },
 });
+const withFan = { out: { o2: { type: "fan", pin: 25, name: "พัดลม", low: true } }, rules: { r2: { on: true, out: "o2", sec: 600, gap: 60, hold: true, c0: { in: "i1", op: "gt", v: 32 }, end: 30 } } };
 
 function seed() {
   const now = Date.now();
   const a = seedHistory(now, 0), b = seedHistory(now, -6, now - 3 * HOUR), c = seedHistory(now, 5);
-  const dev = (name, place, plant, owner, ago, mode, state) => ({
+  const dev = (name, place, plant, owner, ago, mode, setup, v, state) => ({
     meta: { name, place, plant, owner, deviceUid: "sim-" + name, createdAt: now - ago },
-    control: { config: baseConfig(mode) },
-    state: { tankOk: true, pump: false, light: false, left: 0, rssi: -58, mode, fw: "1.0.0", up: 86400, ...state },
+    control: { mode, rev: 1 }, setup,
+    state: { v, o: Object.fromEntries(Object.keys(setup.out).map((o) => [o, { on: false }])), rssi: -58, mode, rev: 1, fw: "2.0.0", up: 86400, ...state },
   });
+  const read = (x, t, tank = 1) => { const c = climate(t); return { i0: r1(x.soil), i1: c.temp, i1h: c.hum, i2: tank }; };
   return {
     settings: { signupOpen: true, notice: "" },
     admins: { "demo-admin": true },
@@ -65,9 +73,9 @@ function seed() {
     userStatus: { "demo-u4": "suspended" },
     userDevices: { "demo-member": { "vp-demo01": true, "vp-demo02": true }, "demo-u3": { "vp-demo03": true } },
     devices: {
-      "vp-demo01": dev("แปลงผักสลัด", "หลังบ้าน", "ผักสลัด", "demo-member", 30 * DAY, "auto", { soil: r1(a.soil), ...climate(now), lastSeen: now, lastWater: lastRun(a) }),
-      "vp-demo02": dev("มอนสเตอร่า", "ห้องนั่งเล่น", "มอนสเตอร่า", "demo-member", 20 * DAY, "schedule", { soil: r1(b.soil), ...climate(now - 3 * HOUR), lastSeen: now - 3 * HOUR, rssi: -81, lastWater: lastRun(b) }),
-      "vp-demo03": dev("โรงเห็ด 1", "ฟาร์ม", "เห็ดนางฟ้า", "demo-u3", 11 * DAY, "schedule", { soil: r1(c.soil), ...climate(now), tankOk: false, lastSeen: now, lastWater: lastRun(c) }),
+      "vp-demo01": dev("แปลงผักสลัด", "หลังบ้าน", "ผักสลัด", "demo-member", 30 * DAY, "auto", baseSetup(withFan), read(a, now), { lastSeen: now, lastWater: lastRun(a) }),
+      "vp-demo02": dev("มอนสเตอร่า", "ห้องนั่งเล่น", "มอนสเตอร่า", "demo-member", 20 * DAY, "auto", baseSetup(), read(b, now - 3 * HOUR), { lastSeen: now - 3 * HOUR, rssi: -81, lastWater: lastRun(b) }),
+      "vp-demo03": dev("โรงเห็ด 1", "ฟาร์ม", "เห็ดนางฟ้า", "demo-u3", 11 * DAY, "auto", baseSetup(), read(c, now, 0), { lastSeen: now, lastWater: lastRun(c) }),
     },
     history: { "vp-demo01": a.hist, "vp-demo02": b.hist, "vp-demo03": c.hist },
     events: { "vp-demo01": a.ev, "vp-demo02": b.ev, "vp-demo03": c.ev },
@@ -147,54 +155,33 @@ export function createDemoBackend() {
 
   // ── ESP32 จำลอง ────────────────────────────────────────────
   const sim = {};
-  const born = Date.now();
+  const MID = { ldr: 60, analog: 50, ds18b20: 27, float: 1, pir: 0, button: 0 };
   function tick() {
     const now = Date.now(), ch = {};
     for (const [id, d] of Object.entries(tree.devices || {})) {
       if (id === "vp-demo02" || !d.control) continue;              // ตัวนี้แกล้งออฟไลน์
       if (!d.state && now - d.meta.createdAt < 6000) continue;     // อุปกรณ์ใหม่ใช้เวลาเชื่อมต่อครู่หนึ่ง
-      const s = (sim[id] ??= { soil: d.state?.soil ?? 42, pump: null, cmd: d.control.command?.id, sched: 0, lastEnd: now - HOUR });
-      const cfg = d.control.config, cmd = d.control.command, tankOk = d.state?.tankOk ?? true;
-      const start = (src, sec) => { s.pump = { src, until: now + sec * 1000, at: now, before: r1(s.soil) }; ch[`devices/${id}/state/lastWater`] = now; };
-      const stop = (end) => {
-        const n = Object.keys(tree.events?.[id] || {}).length % 200;
-        ch[`events/${id}/e${String(n).padStart(3, "0")}`] = { t: now, src: s.pump.src, end, sec: Math.round((now - s.pump.at) / 1000), before: s.pump.before, after: r1(s.soil) };
-        s.pump = null; s.lastEnd = now;
-      };
-      const ack = (result) => { ch[`devices/${id}/ack`] = { id: cmd.id, result, at: now }; };
-
-      if (cmd && cmd.id !== s.cmd) {
-        s.cmd = cmd.id;
-        if (now - cmd.at > 30000) ack("expired");
-        else if (cmd.action === "stop") { if (s.pump) stop("stopped"); ack("stopped"); }
-        else if (cfg.mode === "off") ack("blocked_off");
-        else if (!tankOk) ack("blocked_tank");
-        else if (s.pump) ack("busy");
-        else { start("manual", cmd.sec); ack("started"); }
+      let s = sim[id];
+      if (!s) {
+        s = sim[id] = { soil: d.state?.v?.i0 ?? 42, tank: d.state?.v?.i2 ?? 1, rev: 0, seen: Object.fromEntries(Object.entries(d.control.cmd || {}).map(([o, c]) => [o, c.id])) };
+        s.engine = createEngine({ onEvent: (e) => { const n = Object.keys(tree.events?.[id] || {}).length % 200; ch[`events/${id}/e${String(n).padStart(3, "0")}`] = e; } });
+        s.engine.lastWater = d.state?.lastWater || 0; s.engine.seedLast("o0", now - HOUR);
       }
-      if (s.pump) {
-        s.soil = clamp(s.soil + 0.9, 0, 96);
-        if (cfg.mode === "off" || (s.pump.src !== "manual" && s.pump.src !== cfg.mode)) stop("mode");
-        else if (s.pump.src === "auto" && s.soil >= cfg.wet) stop("wet");
-        else if (now >= s.pump.until) stop("done");
-      } else {
-        s.soil = clamp(s.soil - 0.004, 4, 96);
-        const dt = new Date(now), m = dt.getHours() * 60 + dt.getMinutes(), stamp = Math.floor(now / MIN);
-        if (tankOk && cfg.mode === "auto" && s.soil < cfg.dry && now - s.lastEnd >= cfg.gap * MIN && now - born > 4000) start("auto", cfg.sec);
-        if (tankOk && cfg.mode === "schedule" && s.sched !== stamp) {
-          const hit = Object.values(cfg.sched || {}).find((x) => x.on && x.t === m && (x.days >> dt.getDay()) & 1);
-          if (hit) { s.sched = stamp; start("schedule", hit.sec); }
-        }
+      if (s.rev !== d.control.rev) { s.rev = d.control.rev; s.engine.setSetup({ in: d.setup?.in || {}, out: d.setup?.out || {}, rules: d.setup?.rules || {} }); }
+      s.engine.setMode(d.control.mode);
+      const c = climate(now), wet = entries(d.setup?.out).some(([o, x]) => x.type === "pump" && s.engine.running(o));
+      s.soil = clamp(s.soil + (wet ? 0.9 : -0.004), 4, 96);
+      const v = {};
+      for (const [k, x] of entries(d.setup?.in)) {
+        if (x.type === "soil") v[k] = r1(s.soil);
+        else if (IN_TYPES[x.type].kind === "dht") { v[k] = r1(c.temp + Math.sin(now / 9000) * 0.1); v[k + "h"] = r1(c.hum + Math.cos(now / 11000) * 0.3); }
+        else v[k] = x.type === "float" ? s.tank : IN_TYPES[x.type].words ? MID[x.type] : r1(MID[x.type] + Math.sin(now / 15000) * 2);
       }
-      const c = climate(now);
-      const base = { soil: r1(s.soil), temp: r1(c.temp + Math.sin(now / 9000) * 0.1), hum: r1(c.hum + Math.cos(now / 11000) * 0.3) };
-      Object.assign(ch, Object.fromEntries(Object.entries({
-        ...base, tankOk, pump: !!s.pump, left: s.pump ? Math.max(0, Math.ceil((s.pump.until - now) / 1000)) : 0,
-        light: cfg.light, mode: cfg.mode, rssi: -58 + Math.round(Math.sin(now / 20000) * 4), fw: "1.0.0",
-        up: Math.round((now - d.meta.createdAt) / 1000), lastSeen: now,
-      }).map(([k, v]) => [`devices/${id}/state/${k}`, v])));
+      s.engine.step(v);
+      for (const [o, cmd] of Object.entries(d.control.cmd || {})) if (cmd.id !== s.seen[o]) { s.seen[o] = cmd.id; ch[`devices/${id}/ack/${o}`] = { id: cmd.id, result: s.engine.command(cmd, o), at: now }; }
+      ch[`devices/${id}/state`] = { v, o: s.engine.state(), mode: d.control.mode, rev: s.rev, rssi: -58 + Math.round(Math.sin(now / 20000) * 4), fw: "2.0.0", up: Math.round((now - d.meta.createdAt) / 1000), lastSeen: now, ...(s.engine.lastWater && { lastWater: s.engine.lastWater }) };
       const hk = slotKey(now), slotT = Math.floor(now / SLOT) * SLOT;
-      if ((tree.history?.[id]?.[hk]?.t ?? 0) < slotT) ch[`history/${id}/${hk}`] = { t: now, ...base };
+      if ((tree.history?.[id]?.[hk]?.t ?? 0) < slotT) ch[`history/${id}/${hk}`] = { t: now, v };
     }
     apply(ch);
   }

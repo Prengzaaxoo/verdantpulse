@@ -47,9 +47,10 @@ export function lineChart(opt) {
     pts.forEach((d, i) => { if (i && d.t - pts[i - 1].t > gap) flush(); seg.push(d); });
     flush();
     svg.append(s("path", { d: area, fill: opt.color, opacity: ".1" }));
-    for (const r of refs) svg.append(s("path", { d: `M${P.l} ${y(r.v)}H${W - P.r}`, class: "ref" }));
+    const lines = refs.filter((r) => r.v >= lo && r.v <= hi);
+    for (const r of lines) svg.append(s("path", { d: `M${P.l} ${y(r.v)}H${W - P.r}`, class: "ref" }));
     svg.append(s("path", { d: line, fill: "none", stroke: opt.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-    for (const r of refs) svg.append(s("text", { x: W - P.r, y: y(r.v) + (r.below ? 15 : -6), "text-anchor": "end", class: "ax halo-t" }, `${r.label} ${r.v}${opt.unit}`));
+    for (const r of lines) svg.append(s("text", { x: W - P.r, y: y(r.v) + (r.below ? 15 : -6), "text-anchor": "end", class: "ax halo-t" }, `${r.label} ${r.v}${opt.unit}`));
     const e = pts.at(-1);
     svg.append(s("circle", { cx: x(e.t), cy: y(e.v), r: 4.5, fill: opt.color, class: "ring" }));
     const cross = s("g", { class: "cross", visibility: "hidden" });
@@ -105,4 +106,18 @@ export function lineChart(opt) {
 export function toRows(hist, from) {
   return Object.values(hist || {}).filter((r) => r?.t >= from).sort((a, b) => a.t - b.t);
 }
-export const series = (rows, k) => rows.map((r) => ({ t: r.t, v: typeof r[k] === "number" ? r[k] : null }));
+export const series = (rows, k) => rows.map((r) => ({ t: r.t, v: r.v?.[k] ?? null }));
+
+/** กราฟครบทุกช่องที่เป็นตัวเลข: ช่องแรกเต็มความกว้าง ที่เหลือสองคอลัมน์ */
+export function chartSet(chs) {
+  const list = chs.filter((c) => !c.words).map((c, i) => {
+    const pct = c.unit === "%" && !c.hum;
+    return [c, lineChart({ title: c.name, unit: c.unit, color: c.color, ...(pct && { min: 0, max: 100 }), ...(c.hum && { minSpan: 10 }), height: i ? 200 : 250 })];
+  });
+  const fig = ([c, ch], cls) => h("figure", { class: cls }, h("figcaption", {}, `${c.name} (${c.unit})`), ch.el);
+  return {
+    el: h("div", {}, list.length ? fig(list[0], "wide") : h("p", { class: "muted" }, "ยังไม่มีเซนเซอร์ที่วัดเป็นตัวเลข"), h("div", { class: "two" }, list.slice(1).map((x) => fig(x)))),
+    set(rows, range, refsOf = () => []) { for (const [c, ch] of list) ch.set(series(rows, c.id), range, refsOf(c)); },
+    destroy() { list.forEach(([, ch]) => ch.destroy()); },
+  };
+}

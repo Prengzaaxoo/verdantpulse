@@ -1,6 +1,6 @@
 import { h, keep, icon, run, field, dialog, confirmBox, toast, fmt } from "../ui.js";
-import { S, MODES, isOnline, now, select, addDevice, editDevice, reissueKey, deleteDevice } from "../store.js";
-import { firebaseConfig } from "../config.js";
+import { S, MODES, isOnline, now, select, editDevice, deleteDevice, mainChannel, tankState } from "../store.js";
+import { showValue } from "../model.js";
 
 function deviceForm(title, init, submitLabel, job) {
   const name = h("input", { required: true, maxlength: 40, value: init.name || "", placeholder: "เช่น แปลงผักสลัด" });
@@ -10,36 +10,10 @@ function deviceForm(title, init, submitLabel, job) {
     e.preventDefault();
     if (!name.value.trim()) return name.focus();
     const r = await run(e.submitter, () => job({ name: name.value.trim(), plant: plant.value.trim(), place: place.value.trim() }));
-    if (r) { d.close(); if (r.password) showKey(r); }
+    if (r) d.close();
   } }, field("ชื่ออุปกรณ์", name), field("ต้นไม้ที่ปลูก", plant), field("ตำแหน่ง", place));
   const d = dialog(title, form, (close) => [h("button", { type: "button", class: "ghost", onclick: () => close() }, "ยกเลิก"), h("button", { class: "primary", type: "submit", form: "devform" }, submitLabel)]);
 }
-
-function showKey(k) {
-  const q = (s) => JSON.stringify(String(s));
-  const code = `#pragma once
-// ข้อมูล Wi-Fi ของคุณ
-#define WIFI_SSID       "ชื่อ-WiFi"
-#define WIFI_PASSWORD   "รหัส-WiFi"
-
-// ข้อมูลอุปกรณ์จาก VerdantPulse
-#define DEVICE_ID       ${q(k.id)}
-#define DEVICE_EMAIL    ${q(k.email)}
-#define DEVICE_PASSWORD ${q(k.password)}
-
-// ข้อมูล Firebase
-#define FIREBASE_API_KEY ${q(firebaseConfig.apiKey || "ใส่-apiKey")}
-#define FIREBASE_DB_URL  ${q((firebaseConfig.databaseURL || "https://ชื่อโปรเจกต์.firebaseio.com").replace(/\/$/, ""))}
-`;
-  dialog("รหัสสำหรับ ESP32", h("div", {},
-    h("p", {}, "วางโค้ดนี้ในไฟล์ firmware/VerdantPulse/secrets.h แล้วใส่ชื่อและรหัส Wi-Fi ของคุณ"),
-    h("p", { class: "alert" }, icon("warn"), "รหัสนี้แสดงครั้งเดียว ถ้าหายให้กด ออกรหัสใหม่ และห้ามนำ secrets.h ขึ้น GitHub"),
-    h("pre", { tabindex: "0" }, code)), (close) => [
-    h("button", { class: "ghost", onclick: () => close() }, "เก็บรหัสแล้ว ปิด"),
-    h("button", { class: "primary", onclick: async () => { try { await navigator.clipboard.writeText(code); toast("คัดลอกแล้ว"); } catch { toast("คัดลอกไม่ได้ เลือกข้อความแล้วคัดลอกเอง", true); } } }, "คัดลอกโค้ด"),
-  ]);
-}
-const openAdd = () => deviceForm("เพิ่มอุปกรณ์", {}, "เพิ่มและรับรหัส", async (v) => { const k = await addDevice(v); select(k.id); return k; });
 
 /** ตัวเลือกอุปกรณ์สำหรับหน้าแผนและประวัติ แสดงเมื่อมีมากกว่าหนึ่งตัว */
 export function devicePicker() {
@@ -51,25 +25,31 @@ export function devicePicker() {
 }
 
 export function emptyGarden() {
-  return h("div", { class: "wrap band empty" }, icon("leaf", 56), h("h1", {}, "เริ่มสวนแรกของคุณ"), h("p", {}, "เพิ่มอุปกรณ์เพื่อรับรหัสไปใส่ใน ESP32 จากนั้นค่าจากเซนเซอร์จะขึ้นที่หน้านี้เอง"), h("button", { class: "primary", onclick: openAdd }, icon("plus"), "เพิ่มอุปกรณ์"));
+  return h("div", { class: "wrap band empty" }, icon("leaf", 56), h("h1", {}, "เริ่มสวนแรกของคุณ"), h("p", {}, "เสียบ ESP32 เข้าคอมพิวเตอร์ เลือกเซนเซอร์และอุปกรณ์ที่ต่อไว้ แล้วอัปโหลดจากหน้านี้ได้เลย"), h("a", { class: "primary", href: "#/setup" }, icon("usb"), "ติดตั้ง ESP32"));
+}
+
+/** ค่าหลักสำหรับแสดงย่อ: {name, value, fill} */
+export function main(d) {
+  const c = mainChannel(d), v = c && d.state?.v?.[c.id];
+  return { name: c?.name || "ไม่มีเซนเซอร์", value: c ? showValue(c, v) : "–", fill: c?.unit === "%" && v != null ? Math.round(v) : 0 };
 }
 
 export function devices() {
   const list = h("div", { class: "devs" });
-  const el = h("div", { class: "wrap band" }, h("header", { class: "sec-head" }, h("div", {}, h("h1", {}, "อุปกรณ์"), h("p", { class: "muted" }, "ESP32 หนึ่งตัวต่อหนึ่งอุปกรณ์ แต่ละตัวมีรหัสของตัวเอง")), h("button", { class: "primary", onclick: openAdd }, icon("plus"), "เพิ่มอุปกรณ์")), list);
+  const el = h("div", { class: "wrap band" }, h("header", { class: "sec-head" }, h("div", {}, h("h1", {}, "อุปกรณ์"), h("p", { class: "muted" }, "ESP32 หนึ่งตัวต่อหนึ่งอุปกรณ์")), h("a", { class: "primary", href: "#/setup" }, icon("plus"), "เพิ่ม ESP32")), list);
   return { el, update() {
     const t = now(), ids = S.ids || [];
-    keep(list, [S.ids === null, ids.map((i) => { const d = S.devices[i]; return d && [i, d.meta, isOnline(d), d.control.config.mode, d.state && Math.round(d.state.soil), d.state?.tankOk, isOnline(d) ? 0 : Math.floor((t - (d.state?.lastSeen || 0)) / 6e4)]; })], () =>
-      S.ids === null ? h("p", { class: "muted" }, "กำลังโหลด") : !ids.length ? h("p", { class: "muted" }, "ยังไม่มีอุปกรณ์ กด เพิ่มอุปกรณ์ เพื่อเริ่ม") : ids.filter((i) => S.devices[i]).map((id) => {
-        const d = S.devices[id], on = isOnline(d), s = d.state;
+    keep(list, [S.ids === null, ids.map((i) => { const d = S.devices[i]; return d && [i, d.meta, isOnline(d), d.control.mode, d.setup.in, main(d), tankState(d), isOnline(d) ? 0 : Math.floor((t - (d.state?.lastSeen || 0)) / 6e4)]; })], () =>
+      S.ids === null ? h("p", { class: "muted" }, "กำลังโหลด") : !ids.length ? h("p", { class: "muted" }, "ยังไม่มีอุปกรณ์ กด เพิ่ม ESP32 เพื่อเริ่ม") : ids.filter((i) => S.devices[i]).map((id) => {
+        const d = S.devices[id], on = isOnline(d), s = d.state, m = main(d);
         return h("article", { class: "dev" },
-          h("div", { class: "dev-soil" }, h("span", { style: `height:${s?.soil ?? 0}%` }), h("b", {}, s?.soil == null ? "–" : Math.round(s.soil) + "%"), h("small", {}, "ดิน")),
+          h("div", { class: "dev-soil" }, h("span", { style: `height:${m.fill}%` }), h("b", {}, m.value), h("small", {}, m.name)),
           h("div", { class: "dev-main" }, h("h2", {}, d.meta.name), h("p", { class: "muted" }, [d.meta.plant, d.meta.place, id].filter(Boolean).join(" · ")),
-            h("p", { class: "dev-stat" }, h("span", { class: "online " + (on ? "yes" : "no") }, on ? "ออนไลน์" : s?.lastSeen ? `ออฟไลน์ ${fmt.ago(t - s.lastSeen)}` : "รอเชื่อมต่อครั้งแรก"), h("span", {}, `โหมด${MODES[d.control.config.mode].name}`), s?.tankOk === false && h("span", { class: "warnt" }, "น้ำในถังใกล้หมด"))),
+            h("p", { class: "dev-stat" }, h("span", { class: "online " + (on ? "yes" : "no") }, on ? "ออนไลน์" : s?.lastSeen ? `ออฟไลน์ ${fmt.ago(t - s.lastSeen)}` : "รอเชื่อมต่อครั้งแรก"), h("span", {}, `โหมด${MODES[d.control.mode].name}`), on && tankState(d) === false && h("span", { class: "warnt" }, "น้ำในถังหมด"))),
           h("div", { class: "dev-act" },
             h("button", { class: "primary", onclick: () => { select(id); location.hash = "#/"; } }, "ควบคุม"),
-            h("button", { class: "ghost", onclick: () => deviceForm("แก้ข้อมูลอุปกรณ์", d.meta, "บันทึก", async (v) => { await editDevice(id, v); toast("บันทึกแล้ว"); return true; }) }, "แก้ไข"),
-            h("button", { class: "ghost", onclick: async (e) => { const b = e.currentTarget; if (await confirmBox("ออกรหัสใหม่", `ESP32 ที่ใช้รหัสเดิมของ ${d.meta.name} จะเชื่อมต่อไม่ได้จนกว่าจะใส่รหัสใหม่`, "ออกรหัสใหม่")) { const k = await run(b, () => reissueKey(id)); if (k) showKey(k); } } }, "ออกรหัสใหม่"),
+            h("button", { class: "ghost", onclick: () => deviceForm("แก้ข้อมูลอุปกรณ์", d.meta, "บันทึก", async (v) => { await editDevice(id, v); toast("บันทึกแล้ว"); return true; }) }, "แก้ชื่อ"),
+            h("a", { class: "ghost", href: `#/setup/${id}` }, "INPUT / OUTPUT และ USB"),
             h("button", { class: "ghost dangert", onclick: async (e) => { const b = e.currentTarget; if (await confirmBox("ลบอุปกรณ์", `ลบ ${d.meta.name} พร้อมประวัติทั้งหมด กู้คืนไม่ได้`, "ลบถาวร")) run(b, () => deleteDevice(id, d.meta), "ลบอุปกรณ์แล้ว"); } }, "ลบ")));
       }));
   } };

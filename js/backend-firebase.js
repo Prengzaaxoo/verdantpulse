@@ -23,6 +23,7 @@ export async function createFirebaseBackend(config, emu) {
   const root = D.ref(db);
   return {
     kind: "firebase",
+    dbUrl: emu ? `http://${emu.dbHost}:${emu.dbPort}` : config.databaseURL,
     TS: D.serverTimestamp(),
     now: () => Date.now() + offset,
     key: () => D.push(root).key,
