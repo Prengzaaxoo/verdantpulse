@@ -172,7 +172,6 @@ summary{cursor:pointer;font:700 21px var(--head);margin-bottom:12px}
 .poster .tagline{margin-top:14px;font:500 clamp(18px,1.9vw,25px)/1.4 var(--head);color:var(--lime)}
 .authside{display:grid;place-items:center;padding:32px 20px}.authbox{width:100%;max-width:400px}.authbox h1{margin-bottom:22px}.authbox h1+p{margin-bottom:18px}
 .links{display:flex;justify-content:space-between;margin-top:16px}.links a{padding-block:8px}
-.demo-in{margin-top:26px;padding-top:22px;border-top:1px solid var(--line);display:grid;gap:12px}.demo-in h2{font-size:18px}.demo-in .ghost{flex:1}.demo-in small{color:var(--mut)}
 
 /* กล่องโต้ตอบ */
 dialog{border:0;border-radius:22px;padding:26px;width:min(560px,calc(100vw - 24px));background:var(--card);color:var(--ink)}dialog::backdrop{background:#04140dbf}

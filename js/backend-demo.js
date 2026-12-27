@@ -212,7 +212,6 @@ export function createDemoBackend() {
       if (!sec || (await hash(pw, sec.salt)) !== sec.hash) throw fail("auth/invalid-credential");
       setSession(uid);
     },
-    async signInAs(role) { setSession(role === "admin" ? "demo-admin" : "demo-member"); },
     async signUp(name, email, pw) {
       if (findUser(email)) throw fail("auth/email-already-in-use");
       const uid = "u" + Math.random().toString(36).slice(2, 12), salt = crypto.randomUUID();
