@@ -120,7 +120,7 @@ export async function prepareBoard(port, { onStage = () => {}, onProgress = () =
   const transport = new Transport(port, false);
   const terminal = { clean() {}, writeLine: log, write: log };
   try {
-    const loader = new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal });
+    const loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200, terminal });
     try { await loader.main(); } catch (e) { throw new UsbError(/open|lock/i.test(e.message) ? "busy" : "connect", e.message); }
     if (loader.chip.CHIP_NAME !== fw.chip) throw new UsbError("chip", loader.chip.CHIP_NAME);
     onStage("write");
