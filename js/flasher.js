@@ -6,6 +6,7 @@ class UsbError extends Error { constructor(code, detail) { super(detail || code)
 
 export const USB_ERRORS = {
   no_port: "ยังไม่ได้เลือกพอร์ต ถ้าไม่มีพอร์ตให้เลือก ลองเปลี่ยนสาย USB เป็นแบบส่งข้อมูลได้ หรือติดตั้งไดรเวอร์ CP210x หรือ CH340",
+  no_picker: "เบราว์เซอร์นี้ไม่เปิดหน้าต่างให้เลือกพอร์ต คัดลอกที่อยู่เว็บไปเปิดใน Google Chrome หรือ Microsoft Edge โดยตรง (เบราว์เซอร์ที่ฝังอยู่ในแอปอื่นใช้ไม่ได้)",
   busy: "เปิดพอร์ตไม่ได้ ปิดโปรแกรมอื่นที่ใช้พอร์ตนี้อยู่ เช่น Arduino IDE แล้วลองใหม่",
   connect: "ESP32 ไม่ตอบ กดปุ่ม BOOT บนบอร์ดค้างไว้ แล้วกดอัปโหลดอีกครั้ง ปล่อยเมื่อเริ่มนับเปอร์เซ็นต์",
   chip: "บอร์ดนี้ไม่ใช่ ESP32 รุ่นมาตรฐาน (WROOM-32) ยังไม่รองรับ",
@@ -19,7 +20,11 @@ export const SETUP_ERRORS = {
 };
 
 export async function choosePort() {
-  try { return await navigator.serial.requestPort(); } catch (e) { throw new UsbError(e.name === "NotFoundError" ? "no_port" : "busy", e.message); }
+  const t = performance.now();
+  try { return await navigator.serial.requestPort(); } catch (e) {
+    // ถูกยกเลิกเร็วกว่าที่คนจะกดทัน = เบราว์เซอร์ไม่ได้แสดงหน้าต่างเลือกพอร์ตเลย
+    throw new UsbError(e.name !== "NotFoundError" ? "busy" : performance.now() - t < 300 ? "no_picker" : "no_port", e.message);
+  }
 }
 
 /** ช่องคุยกับเฟิร์มแวร์ ข้อความของเราขึ้นต้นด้วย @VP บรรทัดอื่นคือบันทึกทั่วไป */
